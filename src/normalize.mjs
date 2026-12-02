@@ -38,6 +38,16 @@ const STATE_MAP = {
 }
 
 /**
+ * 跨源去重指纹：北京日期 + 中国队
+ * 同一支国字号队伍同一天不会有两场比赛，因此这个组合足以合并不同数据源的同一场比赛，
+ * 同时避开不同源对手译名不一致（「斐济U17」vs「Fiji U17」）的麻烦
+ */
+export function matchFingerprint(start, team) {
+  const bjDate = new Date(start).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })
+  return `${bjDate}|${team}`
+}
+
+/**
  * 懂球帝比赛 → 内部结构；与中国国字号无关的比赛返回 null
  * @param {object} match 懂球帝接口返回的 match 对象
  */
@@ -48,12 +58,14 @@ export function normalizeMatch(match, source = 'dongqiudi') {
   if (!team) return null
 
   const state = STATE_MAP[match.status] ?? 'other'
+  const start = new Date(match.match_timestamp * 1000).toISOString()
   return {
     key: `${source}:${match.match_id}`,
     source,
     id: String(match.match_id),
     team,
-    start: new Date(match.match_timestamp * 1000).toISOString(),
+    fp: matchFingerprint(start, team),
+    start,
     home,
     away,
     tournament: match.competition?.name ?? '',
@@ -78,6 +90,49 @@ export function mergeFixtures(existing, incoming, { keepFrom } = {}) {
   for (const f of incoming) {
     const prev = map.get(f.key)
     map.set(f.key, { ...prev, ...f })
+  }
+  return [...map.values()].sort((a, b) => a.start.localeCompare(b.start))
+}
+
+const SOFA_STATE_MAP = {
+  notstarted: 'scheduled',
+  inprogress: 'live',
+  finished: 'finished',
+}
+
+/**
+ * SofaScore 事件 → 内部结构
+ * 队名是英文（China U17），与懂球帝的「中国U17」不同源，
+ * 因此跨源合并只依赖 matchFingerprint（北京日期 + 中国队），不比对对手译名
+ */
+export function normalizeSofaEvent(event, team) {
+  const start = new Date(event.startTimestamp * 1000).toISOString()
+  const state = SOFA_STATE_MAP[event.status?.type] ?? 'other'
+  return {
+    key: `sofascore:${event.id}`,
+    source: 'sofascore',
+    id: String(event.id),
+    team,
+    fp: matchFingerprint(start, team),
+    start,
+    home: event.homeTeam?.name ?? '',
+    away: event.awayTeam?.name ?? '',
+    tournament: event.tournament?.name ?? '',
+    state,
+    score: state === 'finished' ? `${event.homeScore?.current}-${event.awayScore?.current}` : null,
+  }
+}
+
+/**
+ * 按跨源指纹合并多份赛程，后面的列表优先（用于"近端覆盖远端"）
+ * @param {...Array} lists
+ */
+export function mergeByFingerprint(...lists) {
+  const map = new Map()
+  for (const list of lists) {
+    for (const fixture of list) {
+      map.set(fixture.fp ?? fixture.key, fixture)
+    }
   }
   return [...map.values()].sort((a, b) => a.start.localeCompare(b.start))
 }

@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { getAccessToken, sendGroupMessage } from './qqbot.mjs'
 import { replyFor } from './commands.mjs'
+import { mergeByFingerprint } from './normalize.mjs'
 
 const INTENTS_GROUP_AT = 1 << 25 // GROUP_AT_MESSAGE_CREATE
 const FIXTURES_FILE = 'data/fixtures.json'
@@ -24,13 +25,20 @@ let reconnectDelay = 1000
 let closing = false
 const handled = new Set()
 
-function loadFixtures() {
+function readFixtures(file) {
   try {
-    return JSON.parse(readFileSync(FIXTURES_FILE, 'utf8')).fixtures ?? []
+    return JSON.parse(readFileSync(file, 'utf8')).fixtures ?? []
   } catch {
-    console.error('读取赛程快照失败，返回空列表')
     return []
   }
+}
+
+/** 近端快照 + 远期扫描合并，近端优先（有中文队名与比分） */
+function loadFixtures() {
+  const local = readFixtures(FIXTURES_FILE)
+  const remote = readFixtures('data/remote.json')
+  if (local.length === 0 && remote.length === 0) console.error('赛程数据为空')
+  return mergeByFingerprint(remote, local)
 }
 
 async function refreshToken() {

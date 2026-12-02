@@ -139,7 +139,8 @@ npm run replay -- 54463381
 
 | 情况 | 表现 |
 |---|---|
-| 正常 | 每 15 分钟判定一次推送，约每小时采集一次（采集重、推送轻，分开控制） |
+| 正常 | 每 15 分钟判定一次推送，约每小时采集一次近端赛程 |
+| 每日一次 | 远期扫描：懂球帝未来 3–45 天 + SofaScore 七队未赛赛程，写入 `data/remote.json` |
 | 采集失败 | 自动退避 1h → 3h → 6h 后重试 |
 | 连续失败 3 次 | 往群里发一条告警（同一次故障 12 小时内不重复打扰） |
 | Mac 睡眠/关机 | 唤醒后补跑一次；赛前提醒窗口是 ±6 小时，避免漏发 |
@@ -150,13 +151,15 @@ npm run replay -- 54463381
 |---|---|
 | `data/fixtures.json` | 已采集的赛程快照（保留最近 7 天的已结束比赛） |
 | `data/sent.json` | 已发送记录，用于去重 |
-| `data/health.json` | 连续失败次数与下次允许执行时间 |
+| `data/remote.json` | 远期赛程（懂球帝 + SofaScore 合并，跨源按「北京日期 + 队伍」去重） |
+| `data/health.json` | 连续失败次数、下次允许执行时间、上次远端扫描日期 |
 
 ## 9. 本地调试命令
 
 ```zsh
 npm test                       # 全部单元测试
-npm run collect                # 只采集，不推送
+npm run collect                # 只采集近端赛程
+npm run remote                 # 手动跑一次远期扫描（约 1.5 分钟）
 npm run replay -- 54463381     # 手动补推某场比赛
 npm run probe-sources          # 检查数据源可达性
 node scripts/probe-dongqiudi.mjs # 懂球帝 403 时的对照诊断

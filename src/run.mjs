@@ -110,6 +110,19 @@ if (inBackoff) {
   }
 }
 
+// 每天一次远期赛程扫描（懂球帝 3–45 天 + SofaScore 七队），失败不影响主链路
+const bjToday = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })
+if (health.lastRemoteScanDate !== bjToday) {
+  console.log('执行每日远期赛程扫描')
+  const remote = spawnSync(process.execPath, ['src/collect-remote.mjs'], { stdio: 'inherit' })
+  if (remote.status === 0) {
+    health.lastRemoteScanDate = bjToday
+    saveHealth(health)
+  } else {
+    console.error('远期扫描失败，下次运行再试')
+  }
+}
+
 // 推送始终执行：即使采集失败，也要用本地已有快照把该发的提醒发出去
 const push = spawnSync(process.execPath, ['src/push.mjs'], { stdio: 'inherit' })
 process.exit(push.status ?? 0)

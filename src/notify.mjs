@@ -124,7 +124,8 @@ export function dueNotifications({
     if (!type) continue
 
     for (const group of groupOpenids) {
-      const sentKey = `${fixture.key}:${type}:${group}`
+      // 用跨源指纹去重：不同数据源的同一场比赛只会推一次
+      const sentKey = `${fixture.fp ?? fixture.key}:${type}:${group}`
       if (sentKeys.has(sentKey)) continue
       out.push({ group, type, sentKey, text })
     }

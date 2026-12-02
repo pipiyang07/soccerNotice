@@ -11,7 +11,8 @@
     "test": "node --test test/",
     "probe-sources": "node scripts/probe-sources.mjs",
     "replay": "node --env-file=.env scripts/replay-notify.mjs",
-    "run": "./scripts/run-once.sh"
+    "run": "./scripts/run-once.sh",
+    "remote": "node src/collect-remote.mjs"
   },
   "keywords": [],
   "author": "",

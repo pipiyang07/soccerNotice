@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { getAccessToken, sendGroupMessage } from './qqbot.mjs'
 import { dueNotifications } from './notify.mjs'
+import { mergeByFingerprint } from './normalize.mjs'
 
 const FIXTURES_FILE = 'data/fixtures.json'
 const SENT_FILE = 'data/sent.json'
@@ -32,7 +33,10 @@ function loadJson(file, fallback) {
   }
 }
 
-const { fixtures } = loadJson(FIXTURES_FILE, { fixtures: [] })
+const localFixtures = loadJson(FIXTURES_FILE, { fixtures: [] }).fixtures ?? []
+const remoteFixtures = loadJson('data/remote.json', { fixtures: [] }).fixtures ?? []
+// 近端数据优先（有中文队名与比分），远端补充 3 天以后的比赛
+const fixtures = mergeByFingerprint(remoteFixtures, localFixtures)
 const sentKeys = new Set(loadJson(SENT_FILE, { sentKeys: [] }).sentKeys ?? [])
 
 const pending = dueNotifications({ fixtures, sentKeys, groupOpenids })

@@ -116,3 +116,52 @@ test('告警文案带上失败原因与数据源', () => {
   assert.match(text, /6 小时后重试/)
   assert.match(text, /11\/26 15:54/)
 })
+
+test('开赛前 30 分钟提醒在 45 分钟窗口内触发', () => {
+  const out = dueNotifications({
+    fixtures: [scheduled],
+    sentKeys: new Set(),
+    groupOpenids: ['G1'],
+    now: START_MS - 30 * 60_000,
+  })
+  assert.equal(out.length, 1)
+  assert.equal(out[0].type, 'soon')
+  assert.equal(out[0].sentKey, 'dongqiudi:1:soon:G1')
+  assert.match(out[0].text, /即将开赛/)
+  assert.match(out[0].text, /还有 30 分钟/)
+})
+
+test('剩余不足 5 分钟也会补发即将开赛提醒', () => {
+  const out = dueNotifications({
+    fixtures: [scheduled],
+    sentKeys: new Set(),
+    groupOpenids: ['G1'],
+    now: START_MS - 5 * 60_000,
+  })
+  assert.equal(out.length, 1)
+  assert.equal(out[0].type, 'soon')
+})
+
+test('距离还很远时只出赛前提醒，不出即将开赛', () => {
+  const out = dueNotifications({
+    fixtures: [scheduled],
+    sentKeys: new Set(),
+    groupOpenids: ['G1'],
+    now: START_MS - 20 * HOUR,
+  })
+  assert.equal(out.length, 1)
+  assert.equal(out[0].type, 'pre')
+})
+
+test('即将开赛提醒不会在 45 分钟到 6 小时之间出现空档', () => {
+  // 45 分钟到 18 小时之间既不属于 soon 也不属于 pre，符合预期：只在两个窗口提醒
+  for (const minutes of [46, 60, 300, 1000]) {
+    const out = dueNotifications({
+      fixtures: [scheduled],
+      sentKeys: new Set(),
+      groupOpenids: ['G1'],
+      now: START_MS - minutes * 60_000,
+    })
+    assert.equal(out.length, 0, `${minutes} 分钟前不应有任何提醒`)
+  }
+})

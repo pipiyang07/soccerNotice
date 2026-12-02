@@ -8,6 +8,8 @@ const HOUR = 3600_000
  */
 const DEFAULT_LEAD_HOURS = 24
 const DEFAULT_WINDOW_MINUTES = 360
+// 开赛前 30 分钟提醒：上界取 45 分钟，保证每 15 分钟一次的检查至少命中一次
+const DEFAULT_SOON_WINDOW_MINUTES = 45
 // 只推 24 小时内结束的比赛，避免首次上线时把历史比分一次性刷到群里
 const DEFAULT_POST_WINDOW_HOURS = 24
 
@@ -24,6 +26,15 @@ function formatBeijing(iso) {
 
 function teamLabel(fixture) {
   return `中国${fixture.team === '成年队' ? '' : ' ' + fixture.team}`
+}
+
+export function soonMatchText(fixture, minutesLeft) {
+  return [
+    `⏰ ${teamLabel(fixture)} 即将开赛（还有 ${minutesLeft} 分钟）`,
+    `${fixture.home} vs ${fixture.away}`,
+    `赛事：${fixture.tournament}`,
+    `开球：${formatBeijing(fixture.start)}（北京时间）`,
+  ].join('\n')
 }
 
 /**
@@ -80,8 +91,10 @@ export function dueNotifications({
   leadHours = DEFAULT_LEAD_HOURS,
   windowMinutes = DEFAULT_WINDOW_MINUTES,
   postWindowHours = DEFAULT_POST_WINDOW_HOURS,
+  soonWindowMinutes = DEFAULT_SOON_WINDOW_MINUTES,
 }) {
   const windowMs = windowMinutes * 60_000
+  const soonMs = soonWindowMinutes * 60_000
   const out = []
 
   for (const fixture of fixtures) {
@@ -90,10 +103,16 @@ export function dueNotifications({
     let text = ''
     if (fixture.state === 'scheduled') {
       const lead = startMs - now
-      const target = leadHours * HOUR
-      if (lead <= target + windowMs && lead >= target - windowMs) {
-        type = 'pre'
-        text = preMatchText(fixture)
+      if (lead > 0 && lead <= soonMs) {
+        // 开赛前 30 分钟提醒：只要剩余时间落在窗口内就发，宁可早一点
+        type = 'soon'
+        text = soonMatchText(fixture, Math.round(lead / 60_000))
+      } else {
+        const target = leadHours * HOUR
+        if (lead <= target + windowMs && lead >= target - windowMs) {
+          type = 'pre'
+          text = preMatchText(fixture)
+        }
       }
     } else if (fixture.state === 'finished' && fixture.score) {
       const sinceStart = now - startMs

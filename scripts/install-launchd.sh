@@ -1,5 +1,6 @@
 #!/bin/zsh
-# 安装 launchd 定时任务：每小时第 20 分执行一次采集 + 推送
+# 安装 launchd 定时任务：每 15 分钟检查一次（5/20/35/50 分）
+# 采集由 src/run.mjs 按间隔自行控制，实际约每小时抓一次；推送每轮都会判定
 # 卸载：./scripts/install-launchd.sh uninstall
 set -euo pipefail
 
@@ -33,7 +34,19 @@ cat > "$PLIST" <<PLIST_EOF
   <array>
     <dict>
       <key>Minute</key>
+      <integer>5</integer>
+    </dict>
+    <dict>
+      <key>Minute</key>
       <integer>20</integer>
+    </dict>
+    <dict>
+      <key>Minute</key>
+      <integer>35</integer>
+    </dict>
+    <dict>
+      <key>Minute</key>
+      <integer>50</integer>
     </dict>
   </array>
   <key>RunAtLoad</key>
@@ -49,6 +62,6 @@ launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 
 echo "已安装 $LABEL"
-echo "  执行时间：每小时第 20 分（Mac 休眠错过的会在唤醒后补跑一次）"
+echo "  执行时间：每 15 分钟（5/20/35/50 分），采集约每小时一次，推送每轮判定"
 echo "  日志文件：$PROJECT_DIR/logs/run.log"
 echo "  立即试跑：launchctl kickstart -k gui/$(id -u)/$LABEL"

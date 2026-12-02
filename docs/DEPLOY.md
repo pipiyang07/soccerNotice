@@ -99,7 +99,30 @@ tail -f logs/run.log                  # 实时看每次执行结果
 launchctl kickstart -k gui/$(id -u)/com.pipiyang.soccernotice  # 立刻跑一次
 ```
 
-## 6. 验证
+## 6. 群内命令（可选）
+
+常驻进程负责响应群内 @ 消息：
+
+```zsh
+./scripts/install-bot.sh            # 安装（KeepAlive，崩溃自动重启）
+./scripts/install-bot.sh uninstall  # 卸载
+tail -f logs/bot.log                # 查看连接与回复日志
+```
+
+支持的命令：
+
+| 群内输入 | 回复内容 |
+|---|---|
+| `@机器人 /下一场` | 最近 3 场未开赛比赛；不足 3 场时说明实际场次 |
+| `@机器人` 直接发 | 同 `/下一场` |
+| `@机器人` 其它内容 | 使用说明 |
+
+技术要点：走 WebSocket 长连接订阅 `GROUP_AT_MESSAGE_CREATE`，用**被动消息**（带 msg_id）回复，
+不受主动消息频控与权限限制。断线按 1s→2s→4s… 指数退避重连，token 每 100 分钟刷新一次。
+
+注意：Mac 合盖/关机时进程被冻结，这期间的 @ 不会补发。
+
+## 7. 验证
 
 ```zsh
 # 本地完整跑一次（采集 + 推送）
@@ -112,7 +135,7 @@ node --env-file=.env scripts/send-test.mjs
 npm run replay -- 54463381
 ```
 
-## 7. 运行行为
+## 8. 运行行为
 
 | 情况 | 表现 |
 |---|---|
@@ -129,7 +152,7 @@ npm run replay -- 54463381
 | `data/sent.json` | 已发送记录，用于去重 |
 | `data/health.json` | 连续失败次数与下次允许执行时间 |
 
-## 8. 本地调试命令
+## 9. 本地调试命令
 
 ```zsh
 npm test                       # 全部单元测试
@@ -156,4 +179,4 @@ node scripts/probe-dongqiudi.mjs # 懂球帝 403 时的对照诊断
 1. 克隆仓库
 2. 复制 `data/` 目录（保留 sent.json 才不会重复推送历史提醒）
 3. 重建 `.env`
-4. 重新执行 `./scripts/install-launchd.sh`
+4. 重新执行 `./scripts/install-launchd.sh` 和 `./scripts/install-bot.sh`

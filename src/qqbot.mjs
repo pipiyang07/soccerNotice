@@ -28,17 +28,23 @@ const ERROR_HINTS = {
 
 /**
  * 向群发送纯文本消息
- * 不传 msg_id 即为主动消息，受平台频控（个人认证 60 qpm，单群每天上限 1000 条）
- * 注意：主动消息需要群主在手机 QQ 内给机器人授予「主动推送消息能力」
+ * 不传 msgId 为主动消息（受频控与权限限制）；传 msgId 为被动回复（5 分钟内有效，不受主动频控）
+ * @param {{ msgId?: string, msgSeq?: number }} [reply]
  */
-export async function sendGroupMessage(token, groupOpenid, content) {
+export async function sendGroupMessage(token, groupOpenid, content, reply = {}) {
+  const body = { content, msg_type: 0 }
+  if (reply.msgId) {
+    body.msg_id = reply.msgId
+    body.msg_seq = reply.msgSeq ?? 1
+  }
+
   const res = await fetch(`${API_BASE}/v2/groups/${groupOpenid}/messages`, {
     method: 'POST',
     headers: {
       authorization: `QQBot ${token}`,
       'content-type': 'application/json',
     },
-    body: JSON.stringify({ content, msg_type: 0 }),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(20_000),
   })
   const text = await res.text()

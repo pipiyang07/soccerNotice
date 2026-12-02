@@ -1,4 +1,5 @@
 // 群内命令处理：纯函数，便于单测
+import { formatBeijing } from './time.mjs'
 
 const HELP = [
   '🐯 中国国字号赛程机器人',
@@ -8,17 +9,6 @@ const HELP = [
   '',
   '赛前 24 小时、开赛前 30 分钟、赛后比分会自动推送。',
 ].join('\n')
-
-function formatBeijing(iso) {
-  return new Date(iso).toLocaleString('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
-}
 
 const UPCOMING_WORDS = /^(|下一场|下场比赛|下一場|赛程|賽程|比赛|比賽|查询|查詢|upcoming)$/
 

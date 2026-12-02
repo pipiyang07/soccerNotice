@@ -151,7 +151,7 @@ npm run replay -- 54463381
 |---|---|
 | `data/fixtures.json` | 已采集的赛程快照（保留最近 7 天的已结束比赛） |
 | `data/sent.json` | 已发送记录，用于去重 |
-| `data/remote.json` | 远期赛程（懂球帝 + SofaScore 合并，跨源按「北京日期 + 队伍」去重） |
+| `data/remote.json` | 远期赛程（懂球帝 + SofaScore 合并，跨源按「北京日期 + 队伍」去重，入库前已翻译为中文） |
 | `data/health.json` | 连续失败次数、下次允许执行时间、上次远端扫描日期 |
 
 ## 9. 本地调试命令
@@ -164,6 +164,15 @@ npm run replay -- 54463381     # 手动补推某场比赛
 npm run probe-sources          # 检查数据源可达性
 node scripts/probe-dongqiudi.mjs # 懂球帝 403 时的对照诊断
 ```
+
+## 中英文对照
+
+懂球帝返回中文（`中国U17`、`熊猫杯`），SofaScore 返回英文（`China U17`、`AFC Asian Cup, Group C`）。
+`src/i18n.mjs` 在入库前统一翻译：国家名约 150 条、赛事名约 30 条，另有分组/淘汰赛等阶段的规则化处理。
+未收录的名称原样保留，不丢信息。
+
+赛事名不自动加年份——同一届赛事常跨年（亚洲杯 2027-12 到 2028-01），
+按比赛日期推年份会出现「2028年亚洲杯」这种错误，而 SofaScore 不提供赛季字段。
 
 ## 已知坑
 

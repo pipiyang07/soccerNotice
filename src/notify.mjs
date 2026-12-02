@@ -1,4 +1,6 @@
 // 提醒判定与文案生成：纯函数，便于单测
+import { formatBeijing } from './time.mjs'
+
 const HOUR = 3600_000
 
 /**
@@ -12,17 +14,6 @@ const DEFAULT_WINDOW_MINUTES = 360
 const DEFAULT_SOON_WINDOW_MINUTES = 45
 // 只推 24 小时内结束的比赛，避免首次上线时把历史比分一次性刷到群里
 const DEFAULT_POST_WINDOW_HOURS = 24
-
-function formatBeijing(iso) {
-  return new Date(iso).toLocaleString('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
-}
 
 function teamLabel(fixture) {
   return `中国${fixture.team === '成年队' ? '' : ' ' + fixture.team}`

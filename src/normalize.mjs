@@ -1,5 +1,6 @@
 // 归一化与合并：纯函数，便于单测
 // 懂球帝字段 → 项目内部统一结构
+import { translateTeamName, translateTournament } from './i18n.mjs'
 
 /**
  * @typedef {object} Fixture
@@ -115,9 +116,9 @@ export function normalizeSofaEvent(event, team) {
     team,
     fp: matchFingerprint(start, team),
     start,
-    home: event.homeTeam?.name ?? '',
-    away: event.awayTeam?.name ?? '',
-    tournament: event.tournament?.name ?? '',
+    home: translateTeamName(event.homeTeam?.name),
+    away: translateTeamName(event.awayTeam?.name),
+    tournament: translateTournament(event.tournament?.name),
     state,
     score: state === 'finished' ? `${event.homeScore?.current}-${event.awayScore?.current}` : null,
   }

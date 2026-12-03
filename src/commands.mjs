@@ -26,14 +26,18 @@ export function parseCommand(content) {
  * @param {Array} fixtures 赛程列表
  * @param {{ limit?: number, now?: number }} [options]
  */
-export function upcomingReply(fixtures, { limit = 3, now = Date.now() } = {}) {
+export function upcomingReply(fixtures, { limit = 3, now = Date.now(), schedule } = {}) {
+  if (schedule && !schedule.available) return '⚠️ 赛程数据暂时无法读取，不能确认是否有待赛比赛，请稍后再查。'
+  const warning = schedule?.warnings?.length ? `\n⚠️ ${schedule.warnings.join('；')}，以下结果仅供参考。` : ''
   const upcoming = fixtures
     .filter((f) => f.state === 'scheduled' && new Date(f.start).getTime() > now)
     .sort((a, b) => a.start.localeCompare(b.start))
     .slice(0, limit)
 
   if (upcoming.length === 0) {
-    return '📅 目前没有待赛的中国国字号比赛。\n赛程采集到后会自动推送提醒。'
+    return warning
+      ? `⚠️ 当前缓存没有待赛记录，但数据不完整或已过期，不能据此确认近期没有比赛。${warning}`
+      : '📅 已采集的赛程中目前没有待赛的中国国字号比赛。\n数据源录入新赛程后会自动更新。'
   }
 
   const header =
@@ -48,7 +52,7 @@ export function upcomingReply(fixtures, { limit = 3, now = Date.now() } = {}) {
   const tail =
     upcoming.length < limit ? '\n（库里暂无更多待赛比赛，采集到新赛程会自动补充）' : ''
 
-  return [header, '', ...items].join('\n') + tail
+  return [header, '', ...items].join('\n') + tail + warning
 }
 
 export function helpReply() {

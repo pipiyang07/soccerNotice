@@ -17,6 +17,7 @@ import { translateTeamName, translateTournament } from './i18n.mjs'
  */
 
 // 只认「中国」「中国U23」这类写法；「中国台北」「中国香港」「中国澳门」不会被匹配
+const ALLOWED_AGES = new Set(['U15', 'U16', 'U17', 'U19', 'U20', 'U23'])
 const NATIONAL_TEAM = /^中国(U\d{2})?$/
 
 /**
@@ -28,6 +29,7 @@ export function parseNationalTeam(name) {
   if (name.includes('女')) return null
   const matched = NATIONAL_TEAM.exec(name.trim())
   if (!matched) return null
+  if (matched[1] && !ALLOWED_AGES.has(matched[1])) return null
   return matched[1] ?? '成年队'
 }
 
@@ -74,8 +76,8 @@ export function normalizeMatch(match, source = 'dongqiudi') {
     tournament: match.competition?.name ?? '',
     state,
     observedAt: new Date().toISOString(),
-    score:
-      state === 'finished' ? `${match.team_A?.fs ?? ''}-${match.team_B?.fs ?? ''}` : null,
+    score: state === 'finished' && /^\d+$/.test(String(match.team_A?.fs ?? '')) && /^\d+$/.test(String(match.team_B?.fs ?? ''))
+      ? `${match.team_A.fs}-${match.team_B.fs}` : null,
   }
 }
 
@@ -125,9 +127,13 @@ export function normalizeSofaEvent(event, team) {
     home: translateTeamName(event.homeTeam?.name),
     away: translateTeamName(event.awayTeam?.name),
     tournament: translateTournament(event.tournament?.name),
+    rawHome: event.homeTeam?.name ?? '',
+    rawAway: event.awayTeam?.name ?? '',
+    rawTournament: event.tournament?.name ?? '',
     state,
     observedAt: new Date().toISOString(),
-    score: state === 'finished' ? `${event.homeScore?.current}-${event.awayScore?.current}` : null,
+    score: state === 'finished' && Number.isInteger(event.homeScore?.current) && Number.isInteger(event.awayScore?.current)
+      ? `${event.homeScore.current}-${event.awayScore.current}` : null,
   }
 }
 

@@ -6,14 +6,14 @@ import { readJson, writeJson, withLock } from './state.mjs'
 import { remoteScanDue, recordRemoteAttempt } from './remote-schedule.mjs'
 import { getAccessToken, sendGroupMessage } from './qqbot.mjs'
 import { alertText } from './notify.mjs'
+import { sendFailureAlerts } from './alerts.mjs'
 
 const HEALTH_FILE = 'data/health.json'
 const BACKOFF_HOURS = [1, 3, 6] // 连续失败后的重试间隔，超出则一直用最后一个
-const ALERT_THRESHOLD = 3 // 连续失败多少次开始告警
-const ALERT_COOLDOWN_HOURS = 12 // 同一次故障最多每 12 小时提醒一次
 // 采集较重（6 个请求），不必每次推送都抓；推送很轻（只读本地快照），可以高频跑
 const COLLECT_INTERVAL_MS = 55 * 60_000
 const HOUR = 3600_000
+const ALERT_THRESHOLD = 3
 
 function loadHealth() {
   return readJson(HEALTH_FILE, { consecutiveFailures: 0, nextAllowedAt: null, lastCollectAt: null })
@@ -21,11 +21,9 @@ function loadHealth() {
 
 function loadLastError() {
   try {
-    const { reasons } = JSON.parse(readFileSync('data/last-error.json', 'utf8'))
+    const { reasons } = readJson('data/last-error.json', {})
     return Array.isArray(reasons) && reasons.length > 0 ? reasons[0] : null
-  } catch {
-    return null
-  }
+  } catch { return null }
 }
 
 function saveHealth(health) {
@@ -51,15 +49,13 @@ async function alert(failures, health, backoffHours) {
     backoffHours,
   })
 
-  try {
-    const token = await getAccessToken(appId, appSecret)
-    for (const group of groups) {
-      await sendGroupMessage(token, group, text)
-    }
-    console.log('已发送群告警')
-  } catch (error) {
-    console.error(`群告警发送失败：${error.message}`)
-  }
+  let token
+  await sendFailureAlerts({ health, groups, text, persist: saveHealth,
+    send: async (group, content) => {
+      token ??= await getAccessToken(appId, appSecret)
+      return sendGroupMessage(token, group, content)
+    },
+  })
 }
 
 async function main() {
@@ -88,24 +84,23 @@ async function main() {
       // 失败后让出采集窗口，退避结束后立即重试
       health.lastCollectAt = null
 
-      if (failures >= ALERT_THRESHOLD) {
-        const lastAlert = health.alertedAt ? Date.parse(health.alertedAt) : 0
-        if (now - lastAlert > ALERT_COOLDOWN_HOURS * HOUR) {
-          await alert(failures, health, backoff)
-          health.alertedAt = new Date(now).toISOString()
-        }
-      }
-
       saveHealth(health)
       console.error(`采集失败（连续 ${failures} 次），${backoff} 小时后重试`)
     } else {
       health.consecutiveFailures = 0
       health.nextAllowedAt = null
       health.alertedAt = null
+      health.alertedGroups = {}
       health.lastSuccessAt = new Date(now).toISOString()
       health.lastCollectAt = new Date(now).toISOString()
       saveHealth(health)
     }
+  }
+
+  // 告警失败不进入冷却，即使采集仍在退避，也会在下一轮重试未确认的群。
+  if (health.consecutiveFailures >= ALERT_THRESHOLD) {
+    const hours = BACKOFF_HOURS[Math.min(health.consecutiveFailures - 1, BACKOFF_HOURS.length - 1)]
+    await alert(health.consecutiveFailures, health, hours)
   }
 
   // 先处理待发提醒，远期扫描不能拖延本轮推送。

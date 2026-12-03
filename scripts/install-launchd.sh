@@ -10,7 +10,8 @@ PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 
 if [[ "${1:-install}" == "uninstall" ]]; then
   launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || launchctl unload "$PLIST" 2>/dev/null || true
-  rm -f "$PLIST"
+  launchctl bootout "gui/$(id -u)/com.pipiyang.soccernotice.maintenance" 2>/dev/null || true
+  rm -f "$PLIST" "$HOME/Library/LaunchAgents/com.pipiyang.soccernotice.maintenance.plist"
   echo "已卸载 $LABEL"
   exit 0
 fi
@@ -58,6 +59,25 @@ cat > "$PLIST" <<PLIST_EOF
 PLIST_EOF
 
 # 已加载则先卸载，避免重复加载报错
+# 每日维护任务由独立 launchd job 负责日志轮转与状态备份。
+MAINT_LABEL=com.pipiyang.soccernotice.maintenance
+MAINT_PLIST="$HOME/Library/LaunchAgents/$MAINT_LABEL.plist"
+cat > "$MAINT_PLIST" <<MAINT_EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>$MAINT_LABEL</string>
+<key>ProgramArguments</key><array><string>/opt/homebrew/bin/node</string><string>scripts/maintenance.mjs</string></array>
+<key>WorkingDirectory</key><string>$PROJECT_DIR</string>
+<key>StartCalendarInterval</key><dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>10</integer></dict>
+<key>RunAtLoad</key><false/>
+<key>StandardOutPath</key><string>$PROJECT_DIR/logs/maintenance.log</string>
+<key>StandardErrorPath</key><string>$PROJECT_DIR/logs/maintenance.err.log</string>
+</dict></plist>
+MAINT_EOF
+launchctl bootout "gui/$(id -u)/$MAINT_LABEL" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$MAINT_PLIST"
+
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 

@@ -27,7 +27,7 @@ test('同队同日不同对手或不同开球时刻，不合并', () => {
 
 test('跨源同场可合并，新的延期状态优先于旧的待赛状态', () => {
   const b = { ...a, key: 'sofascore:2', source: 'sofascore', home: 'China U17', away: 'Fiji U17',
-    state: 'postponed', observedAt: '2029-12-02T00:00:00Z' }
+    state: 'postponed', observedAt: '2030-01-02T00:00:00Z' }
   const merged = mergeByFingerprint([b], [a])
   assert.equal(merged.length, 1)
   assert.equal(merged[0].state, 'postponed')

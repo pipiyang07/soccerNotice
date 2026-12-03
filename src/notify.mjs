@@ -11,8 +11,8 @@ const HOUR = 3600_000
  */
 const DEFAULT_LEAD_HOURS = 24
 const DEFAULT_WINDOW_MINUTES = 360
-// 开赛前 30 分钟提醒：上界取 45 分钟，保证每 15 分钟一次的检查至少命中一次
-const DEFAULT_SOON_WINDOW_MINUTES = 45
+// 每 15 分钟检查一次，使用 30 分钟窗口，通常会在开赛前约 15–30 分钟命中
+const DEFAULT_SOON_WINDOW_MINUTES = 30
 // 只推 24 小时内结束的比赛，避免首次上线时把历史比分一次性刷到群里
 const DEFAULT_POST_WINDOW_HOURS = 24
 

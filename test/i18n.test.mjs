@@ -13,8 +13,9 @@ test('translateTeamName 翻译国家名与年龄组', () => {
   assert.equal(translateTeamName('Chinese Taipei U17'), '中国台北U17')
 })
 
-test('translateTeamName 未收录时保留原文', () => {
-  assert.equal(translateTeamName('Atlantis'), 'Atlantis')
+test('translateTeamName 未收录时使用中文兜底', () => {
+  assert.equal(translateTeamName('Atlantis'), '未知对手（Atlantis）')
+  assert.equal(translateTeamName('斐济U17'), '斐济U17')
   assert.equal(translateTeamName(''), '')
 })
 

@@ -25,6 +25,10 @@ const keepFrom = new Date(t0 - RETAIN_DAYS * 864e5).toISOString()
 const incoming = []
 const failed = []
 let requests = 0
+const coverage = {
+  fixture: { succeeded: 0, failed: 0, lastSuccessAt: previous.coverage?.fixture?.lastSuccessAt ?? null },
+  schedule: { succeeded: 0, failed: 0, lastSuccessAt: previous.coverage?.schedule?.lastSuccessAt ?? null },
+}
 
 async function collect(date, tab) {
   requests += 1
@@ -32,8 +36,10 @@ async function collect(date, tab) {
     const matches = await fetchMatches(date, tab)
     const hits = matches.map((m) => normalizeMatch(m)).filter(Boolean)
     incoming.push(...hits)
+    coverage[tab].succeeded += 1
     console.log(`${date} ${tab.padEnd(8)} 共 ${matches.length} 场，国字号 ${hits.length} 场`)
   } catch (error) {
+    coverage[tab].failed += 1
     failed.push(`${date}/${tab}: ${error.message}`)
     console.error(`${date} ${tab.padEnd(8)} 采集失败 ${error.message}`)
   }
@@ -42,7 +48,12 @@ async function collect(date, tab) {
 for (const offset of FUTURE_DAYS) await collect(addDays(today, offset), 'fixture')
 for (const offset of RESULT_DAYS) await collect(addDays(today, offset), 'schedule')
 
-// 全部请求失败说明接口不可达（而非个别日期缺数据），保留旧数据并让流程失败以便告警
+const checkedAt = new Date().toISOString()
+for (const part of Object.values(coverage)) if (part.failed === 0) part.lastSuccessAt = checkedAt
+writeJson('data/collection-health.json', { checkedAt, coverage, failures: failed })
+if (failed.length) writeJson('data/last-error.json', { at: checkedAt, reasons: failed })
+
+// 即使只是部分日期失败，也不能把健康状态清零；有效数据仍可保存。
 if (failed.length === requests) {
   // 记录失败原因，供 run.mjs 写进告警文案
   writeJson('data/last-error.json', { at: new Date().toISOString(), reasons: failed })
@@ -50,9 +61,11 @@ if (failed.length === requests) {
   process.exitCode = 1
 } else {
   const fixtures = mergeFixtures(previous.fixtures ?? [], incoming, { keepFrom })
-  writeJson(DATA_FILE, { updatedAt: new Date().toISOString(), fixtures })
+  writeJson(DATA_FILE, { updatedAt: checkedAt, fixtures, coverage })
   const scheduled = fixtures.filter((f) => f.state === 'scheduled').length
   console.log(
     `\n共 ${fixtures.length} 场（待赛 ${scheduled} 场），失败 ${failed.length}/${requests} 个请求，已写入 ${DATA_FILE}`,
   )
 }
+// 有有效数据但部分日期失败：仍保留快照，但让运行编排进入退避并告警，避免静默使用不完整数据。
+if (failed.length > 0) process.exitCode = 1

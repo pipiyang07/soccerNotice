@@ -117,7 +117,7 @@ test('告警文案带上失败原因与数据源', () => {
   assert.match(text, /11\/26 15:54/)
 })
 
-test('开赛前 30 分钟提醒在 45 分钟窗口内触发', () => {
+test('开赛前 30 分钟提醒在 30 分钟窗口内触发', () => {
   const out = dueNotifications({
     fixtures: [scheduled],
     sentKeys: new Set(),
@@ -153,9 +153,9 @@ test('距离还很远时只出赛前提醒，不出即将开赛', () => {
   assert.equal(out[0].type, 'pre')
 })
 
-test('即将开赛提醒不会在 45 分钟到 6 小时之间出现空档', () => {
-  // 45 分钟到 18 小时之间既不属于 soon 也不属于 pre，符合预期：只在两个窗口提醒
-  for (const minutes of [46, 60, 300, 1000]) {
+test('即将开赛提醒不会在 30 分钟到 18 小时之间出现空档', () => {
+  // 30 分钟到 18 小时之间既不属于 soon 也不属于 pre，符合预期：只在两个窗口提醒
+  for (const minutes of [31, 60, 300, 1000]) {
     const out = dueNotifications({
       fixtures: [scheduled],
       sentKeys: new Set(),

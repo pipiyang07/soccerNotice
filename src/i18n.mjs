@@ -223,7 +223,10 @@ export function translateTeamName(name) {
   const matched = /^(.*?)\s*U(\d{2})$/.exec(raw)
   const base = matched ? matched[1].trim() : raw
   const age = matched ? `U${matched[2]}` : ''
-  return (COUNTRIES[base] ?? base) + age
+  const translated = COUNTRIES[base]
+  // 中文名已经是可展示的中文，不再包成“未知对手”。
+  if (/^[\u4e00-\u9fff]/.test(base)) return base + age
+  return (translated ?? `未知对手（${base}）`) + age
 }
 
 /**
@@ -243,19 +246,19 @@ export function translateTournament(name) {
       const m = pattern.exec(part)
       if (m) return render(...m.slice(1))
     }
-    return part
+    return `赛事阶段（${part}）`
   })
 
   // 主名优先精确匹配，其次去掉 "AFC/FIFA" 前缀再试
   let zh = TOURNAMENTS[main]
   if (!zh) {
     const stripped = main.replace(/^(AFC|FIFA|UEFA|CONMEBOL)\s+/, '')
-    zh = TOURNAMENTS[stripped] ?? stripped
+    zh = TOURNAMENTS[stripped] ?? `赛事（${stripped}）`
   }
   // 处理 "Asian Cup Qualification" 这类以空格分隔的写法
   if (!TOURNAMENTS[main] && /Qualification$/i.test(main)) {
     const head = main.replace(/\s*Qualification$/i, '')
-    zh = `${TOURNAMENTS[head] ?? head}预选赛`
+    zh = `${TOURNAMENTS[head] ?? `赛事（${head}）`}预选赛`
   }
 
   return [zh, ...stages].filter(Boolean).join(' · ')

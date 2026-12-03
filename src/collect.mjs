@@ -1,6 +1,6 @@
 // S1 采集器：按日期拉取懂球帝赛程，筛出中国国字号比赛后合并落盘
 // 运行：node src/collect.mjs
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readJson, writeJson } from './state.mjs'
 import { fetchMatches, bjToday, addDays } from './dongqiudi.mjs'
 import { normalizeMatch, mergeFixtures } from './normalize.mjs'
 
@@ -13,11 +13,7 @@ const FUTURE_DAYS = [-1, 0, 1, 2]
 const RESULT_DAYS = [-1, 0]
 
 function loadPrevious() {
-  try {
-    return JSON.parse(readFileSync(DATA_FILE, 'utf8'))
-  } catch {
-    return { updatedAt: null, fixtures: [] }
-  }
+  return readJson(DATA_FILE, { updatedAt: null, fixtures: [] })
 }
 
 const today = bjToday()
@@ -49,20 +45,12 @@ for (const offset of RESULT_DAYS) await collect(addDays(today, offset), 'schedul
 // 全部请求失败说明接口不可达（而非个别日期缺数据），保留旧数据并让流程失败以便告警
 if (failed.length === requests) {
   // 记录失败原因，供 run.mjs 写进告警文案
-  mkdirSync('data', { recursive: true })
-  writeFileSync(
-    'data/last-error.json',
-    JSON.stringify({ at: new Date().toISOString(), reasons: failed }, null, 2) + '\n',
-  )
+  writeJson('data/last-error.json', { at: new Date().toISOString(), reasons: failed })
   console.error(`\n全部 ${requests} 个请求失败，保留原有赛程不覆盖`)
   process.exitCode = 1
 } else {
   const fixtures = mergeFixtures(previous.fixtures ?? [], incoming, { keepFrom })
-  mkdirSync('data', { recursive: true })
-  writeFileSync(
-    DATA_FILE,
-    JSON.stringify({ updatedAt: new Date().toISOString(), fixtures }, null, 2) + '\n',
-  )
+  writeJson(DATA_FILE, { updatedAt: new Date().toISOString(), fixtures })
   const scheduled = fixtures.filter((f) => f.state === 'scheduled').length
   console.log(
     `\n共 ${fixtures.length} 场（待赛 ${scheduled} 场），失败 ${failed.length}/${requests} 个请求，已写入 ${DATA_FILE}`,

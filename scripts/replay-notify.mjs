@@ -1,54 +1,44 @@
-// 手动补推：把指定比赛的提醒立刻发到群里（用于验证或补漏）
-// 用法：node --env-file=.env scripts/replay-notify.mjs <比赛ID> [pre|post]
-// 比赛ID 可以是 data/fixtures.json 里的 id（如 54463381）或完整 key（dongqiudi:54463381）
-import { readFileSync, writeFileSync } from 'node:fs'
+// 手动补推与定时推送共享发送锁和去重记录；再次发送必须显式加 --force。
+// 用法：npm run replay -- <比赛ID> [pre|soon|post] [--force]
+import { readJson } from '../src/state.mjs'
+import { mergeByFingerprint } from '../src/normalize.mjs'
+import { withSentState, deliverNotification } from '../src/notification-state.mjs'
 import { getAccessToken, sendGroupMessage } from '../src/qqbot.mjs'
-import { preMatchText, postMatchText } from '../src/notify.mjs'
+import { preMatchText, soonMatchText, postMatchText } from '../src/notify.mjs'
 
-const [target, typeArg] = process.argv.slice(2)
-if (!target) {
-  console.error('用法：node --env-file=.env scripts/replay-notify.mjs <比赛ID> [pre|post]')
-  process.exit(1)
+async function main() {
+  const args = process.argv.slice(2)
+  const force = args.includes('--force')
+  const [target, typeArg] = args.filter((arg) => arg !== '--force')
+  if (!target) throw new Error('用法：npm run replay -- <比赛ID> [pre|soon|post] [--force]')
+  const groups = [...new Set((process.env.QQ_GROUP_OPENIDS ?? '').split(',').map((s) => s.trim()).filter(Boolean))]
+  if (!process.env.QQ_APP_ID || !process.env.QQ_APP_SECRET || !groups.length) throw new Error('缺少 QQ 凭据或群标识')
+  await withSentState('data/sent.json', async (state) => {
+    const local = readJson('data/fixtures.json', { fixtures: [] }).fixtures
+    const remote = readJson('data/remote.json', { fixtures: [] }).fixtures
+    const fixture = mergeByFingerprint(remote, local).find((f) =>
+      f.id === target || f.key === target || f.aliases?.includes(target))
+    if (!fixture) throw new Error(`未找到比赛 ${target}`)
+    const type = typeArg ?? (fixture.state === 'finished' ? 'post' : 'pre')
+    if (!['pre', 'soon', 'post'].includes(type)) throw new Error('提醒类型必须是 pre、soon 或 post')
+    if (type === 'post' && (fixture.state !== 'finished' || !/^\d+-\d+$/.test(fixture.score ?? ''))) {
+      throw new Error('比赛尚未结束或比分不完整，不能补推赛后消息')
+    }
+    if (type !== 'post' && (fixture.state !== 'scheduled' || Date.parse(fixture.start) <= Date.now())) {
+      throw new Error('比赛不是有效的待赛状态，不能补推赛前消息')
+    }
+    const text = type === 'post' ? postMatchText(fixture) : type === 'soon'
+      ? soonMatchText(fixture, Math.ceil((Date.parse(fixture.start) - Date.now()) / 60000)) : preMatchText(fixture)
+    let token
+    for (const group of groups) {
+      const sent = await deliverNotification({ fixture, type, group, text }, state, async (item) => {
+        token ??= await getAccessToken(process.env.QQ_APP_ID, process.env.QQ_APP_SECRET)
+        return sendGroupMessage(token, item.group, item.text)
+      }, { force })
+      console.log(sent ? `已补推 ${type}` : '已有发送记录，跳过；确需重发请加 --force')
+      if (sent) await new Promise((resolve) => setTimeout(resolve, 3000))
+    }
+  })
 }
 
-const groupOpenids = (process.env.QQ_GROUP_OPENIDS ?? '')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean)
-if (!process.env.QQ_APP_ID || !process.env.QQ_APP_SECRET || groupOpenids.length === 0) {
-  console.error('需要 QQ_APP_ID / QQ_APP_SECRET / QQ_GROUP_OPENIDS')
-  process.exit(1)
-}
-
-const load = (file, fallback) => {
-  try {
-    return JSON.parse(readFileSync(file, 'utf8'))
-  } catch {
-    return fallback
-  }
-}
-
-const { fixtures } = load('data/fixtures.json', { fixtures: [] })
-const fixture = fixtures.find((f) => f.id === target || f.key === target)
-if (!fixture) {
-  console.error(`未找到比赛 ${target}，可用 ID 见 data/fixtures.json`)
-  process.exit(1)
-}
-
-const type = typeArg ?? (fixture.state === 'finished' ? 'post' : 'pre')
-const text = type === 'post' ? postMatchText(fixture) : preMatchText(fixture)
-
-const token = await getAccessToken(process.env.QQ_APP_ID, process.env.QQ_APP_SECRET)
-const sentKeys = new Set(load('data/sent.json', { sentKeys: [] }).sentKeys ?? [])
-
-for (const group of groupOpenids) {
-  await sendGroupMessage(token, group, text)
-  sentKeys.add(`${fixture.key}:${type}:${group}`)
-  console.log(`已推送到 ${group}：`)
-  console.log(text)
-}
-
-writeFileSync(
-  'data/sent.json',
-  JSON.stringify({ sentKeys: [...sentKeys].slice(-1000) }, null, 2) + '\n',
-)
+main().catch((error) => { console.error(error.message); process.exitCode = 1 })

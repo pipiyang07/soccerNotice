@@ -36,12 +36,14 @@ const STATE_MAP = {
   Played: 'finished',
   Playing: 'live',
   Live: 'live',
+  Postponed: 'postponed',
+  Cancelled: 'cancelled',
+  Canceled: 'cancelled',
 }
 
 /**
- * 跨源去重指纹：北京日期 + 中国队
- * 同一支国字号队伍同一天不会有两场比赛，因此这个组合足以合并不同数据源的同一场比赛，
- * 同时避开不同源对手译名不一致（「斐济U17」vs「Fiji U17」）的麻烦
+ * 旧版日期指纹，仅用于兼容历史发送记录。
+ * 同队同日可能有不同比赛，不能用它合并新赛程或生成新发送记录。
  */
 export function matchFingerprint(start, team) {
   const bjDate = new Date(start).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })
@@ -71,6 +73,7 @@ export function normalizeMatch(match, source = 'dongqiudi') {
     away,
     tournament: match.competition?.name ?? '',
     state,
+    observedAt: new Date().toISOString(),
     score:
       state === 'finished' ? `${match.team_A?.fs ?? ''}-${match.team_B?.fs ?? ''}` : null,
   }
@@ -99,12 +102,15 @@ const SOFA_STATE_MAP = {
   notstarted: 'scheduled',
   inprogress: 'live',
   finished: 'finished',
+  postponed: 'postponed',
+  canceled: 'cancelled',
+  cancelled: 'cancelled',
 }
 
 /**
  * SofaScore 事件 → 内部结构
  * 队名是英文（China U17），与懂球帝的「中国U17」不同源，
- * 因此跨源合并只依赖 matchFingerprint（北京日期 + 中国队），不比对对手译名
+ * 入库前翻译队名，跨源合并比对双方名称及开球时刻
  */
 export function normalizeSofaEvent(event, team) {
   const start = new Date(event.startTimestamp * 1000).toISOString()
@@ -120,20 +126,44 @@ export function normalizeSofaEvent(event, team) {
     away: translateTeamName(event.awayTeam?.name),
     tournament: translateTournament(event.tournament?.name),
     state,
+    observedAt: new Date().toISOString(),
     score: state === 'finished' ? `${event.homeScore?.current}-${event.awayScore?.current}` : null,
   }
 }
 
 /**
- * 按跨源指纹合并多份赛程，后面的列表优先（用于"近端覆盖远端"）
- * @param {...Array} lists
+ * 仅合并同源 ID，或中国队、双方名称、开球时刻完全一致的跨源记录。
+ * 不再凭“同队同日”猜测；有歧义的赛程保留，不静默丢场次。
  */
 export function mergeByFingerprint(...lists) {
-  const map = new Map()
-  for (const list of lists) {
-    for (const fixture of list) {
-      map.set(fixture.fp ?? fixture.key, fixture)
+  const groups = []
+  const names = (f) => [f.home, f.away].map((name) => translateTeamName(name).replace(/\s+/g, '')).sort().join('|')
+  const related = (a, b) => a.key === b.key ||
+    (a.source !== b.source && a.team === b.team && names(a) === names(b) &&
+      Boolean(a.home && a.away && b.home && b.away) && Date.parse(a.start) === Date.parse(b.start))
+  for (const fixture of lists.flat()) {
+    const matches = groups.filter((group) => group.some((item) => related(item, fixture)))
+    if (!matches.length) groups.push([fixture])
+    else {
+      matches[0].push(fixture)
+      for (const group of matches.slice(1)) {
+        matches[0].push(...group)
+        groups.splice(groups.indexOf(group), 1)
+      }
     }
   }
-  return [...map.values()].sort((a, b) => a.start.localeCompare(b.start))
+  const blocked = new Set(['postponed', 'cancelled', 'other'])
+  return groups.map((group) => {
+    group.sort((a, b) => {
+      const delta = (Date.parse(b.observedAt) || 0) - (Date.parse(a.observedAt) || 0)
+      if (delta) return delta
+      // 无法判定新旧时，延期/取消不能被“未开赛”覆盖。
+      if (blocked.has(a.state) !== blocked.has(b.state)) return blocked.has(a.state) ? -1 : 1
+      if (a.source !== b.source) return a.source === 'dongqiudi' ? -1 : 1
+      return 0
+    })
+    const aliases = [...new Set(group.flatMap((f) => [f.key, ...(f.aliases ?? [])]))].sort()
+    return { ...group[0], notificationId: aliases[0], aliases,
+      legacyFingerprints: [...new Set(group.map((f) => matchFingerprint(f.start, f.team)))] }
+  }).sort((a, b) => a.start.localeCompare(b.start))
 }

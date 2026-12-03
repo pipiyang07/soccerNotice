@@ -51,5 +51,6 @@ export async function fetchMatches(bjDate, tab) {
   }
   const json = await res.json()
   if (json.code !== 0) throw new Error(`接口返回 code=${json.code} ${json.message ?? ''}`)
-  return json.data?.matches ?? []
+  if (!Array.isArray(json.data?.matches)) throw new Error('赛程响应缺少 matches 数组')
+  return json.data.matches
 }

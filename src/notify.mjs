@@ -1,5 +1,6 @@
 // 提醒判定与文案生成：纯函数，便于单测
 import { formatBeijing } from './time.mjs'
+import { notificationKey, alreadySent } from './notification-state.mjs'
 
 const HOUR = 3600_000
 
@@ -115,10 +116,9 @@ export function dueNotifications({
     if (!type) continue
 
     for (const group of groupOpenids) {
-      // 用跨源指纹去重：不同数据源的同一场比赛只会推一次
-      const sentKey = `${fixture.fp ?? fixture.key}:${type}:${group}`
-      if (sentKeys.has(sentKey)) continue
-      out.push({ group, type, sentKey, text })
+      const sentKey = notificationKey(fixture, type, group)
+      if (alreadySent(fixture, type, group, sentKeys)) continue
+      out.push({ group, type, sentKey, text, fixture })
     }
   }
   return out

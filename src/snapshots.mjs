@@ -20,7 +20,6 @@ export function loadSchedule({ directory = 'data', now = Date.now() } = {}) {
       const stale = !Number.isFinite(time) || now - time > maxAge || time > now + 60000
       freshness.push(!stale)
       if (stale) warnings.push(`${label}已过期`)
-      if (snapshot.failures?.length) warnings.push(`${label}部分采集失败，可能沿用旧数据`)
       if (snapshot.coverage && Object.values(snapshot.coverage).some((part) => part.failed > 0)) {
         warnings.push(`${label}部分采集失败，结果可能不完整`)
       }

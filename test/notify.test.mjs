@@ -113,7 +113,7 @@ test('告警文案带上失败原因与数据源', () => {
   assert.match(text, /连续失败：3 次/)
   assert.match(text, /数据源：懂球帝/)
   assert.match(text, /HTTP 403/)
-  assert.match(text, /6 小时后重试/)
+  assert.match(text, /下次重试：约 6 小时后/)
   assert.match(text, /11\/26 15:54/)
 })
 

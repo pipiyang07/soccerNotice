@@ -1,7 +1,6 @@
 // 本地运行编排：按需采集 → 每次都推送，带失败退避与连续失败告警
 // 用法：node --env-file=.env src/run.mjs（由 scripts/run-once.sh 调用）
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
 import { readJson, writeJson, withLock } from './state.mjs'
 import { remoteScanDue, recordRemoteAttempt } from './remote-schedule.mjs'
 import { getAccessToken, sendGroupMessage } from './qqbot.mjs'
@@ -47,6 +46,7 @@ async function alert(failures, health, backoffHours) {
     lastSuccessAt: health.lastSuccessAt,
     lastError: loadLastError(),
     backoffHours,
+    nextRetryAt: health.nextAllowedAt,
   })
 
   let token

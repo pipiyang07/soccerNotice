@@ -50,22 +50,22 @@ for (const offset of RESULT_DAYS) await collect(addDays(today, offset), 'schedul
 
 const checkedAt = new Date().toISOString()
 for (const part of Object.values(coverage)) if (part.failed === 0) part.lastSuccessAt = checkedAt
-writeJson('data/collection-health.json', { checkedAt, coverage, failures: failed })
-if (failed.length) writeJson('data/last-error.json', { at: checkedAt, reasons: failed })
+writeJson('data/collection-health.json', { checkedAt, coverage })
 
-// 即使只是部分日期失败，也不能把健康状态清零；有效数据仍可保存。
 if (failed.length === requests) {
-  // 记录失败原因，供 run.mjs 写进告警文案
-  writeJson('data/last-error.json', { at: new Date().toISOString(), reasons: failed })
+  // 全部失败：保留原有快照，记录原因供告警文案使用，报错退出触发退避。
+  writeJson('data/last-error.json', { at: checkedAt, reasons: failed })
   console.error(`\n全部 ${requests} 个请求失败，保留原有赛程不覆盖`)
   process.exitCode = 1
 } else {
   const fixtures = mergeFixtures(previous.fixtures ?? [], incoming, { keepFrom })
   writeJson(DATA_FILE, { updatedAt: checkedAt, fixtures, coverage })
   const scheduled = fixtures.filter((f) => f.state === 'scheduled').length
+  if (failed.length > 0) {
+    // 部分失败：数据仍有效，仅记录原因；不触发退避和告警，避免偶发超时误报。
+    writeJson('data/last-error.json', { at: checkedAt, reasons: failed })
+  }
   console.log(
     `\n共 ${fixtures.length} 场（待赛 ${scheduled} 场），失败 ${failed.length}/${requests} 个请求，已写入 ${DATA_FILE}`,
   )
 }
-// 有有效数据但部分日期失败：仍保留快照，但让运行编排进入退避并告警，避免静默使用不完整数据。
-if (failed.length > 0) process.exitCode = 1

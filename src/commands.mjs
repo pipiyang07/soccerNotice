@@ -50,7 +50,7 @@ export function upcomingReply(fixtures, { limit = 3, now = Date.now(), schedule 
   )
 
   const tail =
-    upcoming.length < limit ? '\n（库里暂无更多待赛比赛，采集到新赛程会自动补充）' : ''
+    upcoming.length < limit ? '\n（数据库中暂无更多待赛比赛，采集到新赛程会自动补充）' : ''
 
   return [header, '', ...items].join('\n') + tail + warning
 }

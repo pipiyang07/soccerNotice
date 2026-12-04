@@ -22,7 +22,11 @@ export async function fetchUpcoming() {
     channel: process.env.PLAYWRIGHT_CHANNEL ?? 'chrome',
   })
   // evaluate 中的请求也必须有时限；超时关闭浏览器，使调用方能保留旧快照。
-  const deadline = setTimeout(() => { browser.close().catch(() => {}) }, 150_000)
+    const deadline = setTimeout(() => {
+      console.error('SofaScore 浏览器超时，强制关闭')
+      browser.close().catch(() => {})
+      process.exit(1)
+    }, 150_000)
   try {
     const page = await browser.newPage({ locale: 'zh-CN' })
     await page.goto('https://www.sofascore.com/football/team/china/4755', {

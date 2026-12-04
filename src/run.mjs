@@ -121,6 +121,7 @@ async function main() {
       console.error('远期扫描失败，保留可用缓存，明天再自动尝试')
     }
   }
+  if (push.status !== 0) console.error(`推送失败（退出码 ${push.status}）`)
   process.exitCode = push.status ?? 1
 }
 

@@ -63,7 +63,7 @@ export async function collectRemote({
     if (!partition.fixtures.length && key !== 'sofascore' && key.slice(10) < today) delete partitions[key]
   }
   const fixtures = mergeByFingerprint(...Object.values(partitions).map((part) => part.fixtures))
-  writeJson(file, { updatedAt: new Date(now).toISOString(), fixtures, partitions, failures })
+  writeJson(file, { updatedAt: new Date(now).toISOString(), fixtures, partitions })
   console.log(`远期扫描：成功 ${succeeded} 个分区，失败 ${failures.length} 个分区，保留 ${fixtures.length} 场`)
   return { ok: true, failures }
 }

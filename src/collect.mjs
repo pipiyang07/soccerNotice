@@ -30,10 +30,20 @@ const coverage = {
   schedule: { succeeded: 0, failed: 0, lastSuccessAt: previous.coverage?.schedule?.lastSuccessAt ?? null },
 }
 
+async function fetchWithRetry(bjDate, tab) {
+  try {
+    return await fetchMatches(bjDate, tab)
+  } catch (error) {
+    // 单次超时或网络抖动就重试一次，再失败才记入 failed[]
+    await new Promise((r) => setTimeout(r, 1000))
+    return fetchMatches(bjDate, tab)
+  }
+}
+
 async function collect(date, tab) {
   requests += 1
   try {
-    const matches = await fetchMatches(date, tab)
+    const matches = await fetchWithRetry(date, tab)
     const hits = matches.map((m) => normalizeMatch(m)).filter(Boolean)
     incoming.push(...hits)
     coverage[tab].succeeded += 1

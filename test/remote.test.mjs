@@ -39,8 +39,9 @@ test('一个来源失败时保留它的旧快照', async (t) => {
   writeJson(file, { updatedAt: new Date(now).toISOString(), fixtures: [fixture] })
   const result = await collectRemote({ ...base, file, fetchDay: async () => [], fetchSofa: fail })
   assert.equal(result.ok, true)
-  assert.equal(readJson(file).fixtures[0].key, fixture.key)
-  assert.equal(readJson(file).failures.length, 1)
+  const snapshot = readJson(file)
+  assert.equal(snapshot.fixtures[0].key, fixture.key)
+  assert.equal(result.failures.length, 1)
 })
 
 test('日期分区失败保留旧数据，其他日期成功空结果可清空', async (t) => {
@@ -50,7 +51,8 @@ test('日期分区失败保留旧数据，其他日期成功空结果可清空',
   writeJson(file, { fixtures: [a, b] })
   await collectRemote({ ...base, offsets: [3, 4], file,
     fetchDay: async (date) => date === '2030-01-04' ? fail() : [], fetchSofa: fail })
-  assert.deepEqual(readJson(file).fixtures.map((f) => f.key), ['dongqiudi:1'])
+  const result = readJson(file)
+  assert.deepEqual(result.fixtures.map((f) => f.key), ['dongqiudi:1'])
 })
 
 test('每日尝试失败或零结果都不会在十五分钟后自动重扫', () => {

@@ -1,6 +1,7 @@
 // S1 采集器：按日期拉取懂球帝赛程，筛出中国国字号比赛后合并落盘
 // 运行：node src/collect.mjs
 import { readJson, writeJson } from './state.mjs'
+import { rmSync } from 'node:fs'
 import { fetchMatches, bjToday, addDays } from './dongqiudi.mjs'
 import { normalizeMatch, mergeFixtures } from './normalize.mjs'
 
@@ -74,6 +75,9 @@ if (failed.length === requests) {
   if (failed.length > 0) {
     // 部分失败：数据仍有效，仅记录原因；不触发退避和告警，避免偶发超时误报。
     writeJson('data/last-error.json', { at: checkedAt, reasons: failed })
+  } else {
+    // 完全恢复后清除旧原因，避免后续告警展示过时错误。
+    rmSync('data/last-error.json', { force: true })
   }
   console.log(
     `\n共 ${fixtures.length} 场（待赛 ${scheduled} 场），失败 ${failed.length}/${requests} 个请求，已写入 ${DATA_FILE}`,

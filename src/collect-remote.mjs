@@ -23,38 +23,64 @@ export async function collectRemote({
       partitions[key].fixtures.push(fixture)
     }
   }
+  const checkedAt = new Date(now).toISOString()
   const failures = []
+  const partitionHealth = structuredClone(previous.partitionHealth ?? {})
   let succeeded = 0
+  const fetchRemoteWithRetry = async (fetcher) => {
+    try {
+      return await fetcher()
+    } catch (firstError) {
+      await pause()
+      try {
+        return await fetcher()
+      } catch (secondError) {
+        secondError.cause = firstError
+        throw secondError
+      }
+    }
+  }
   for (const offset of offsets) {
     const date = addDays(today, offset)
     const key = `dongqiudi:${date}`
     try {
-      const matches = await fetchDay(date, 'fixture')
+      const matches = await fetchRemoteWithRetry(() => fetchDay(date, 'fixture'))
       if (!Array.isArray(matches)) throw new Error('赛程响应不是数组')
       const fixtures = matches.map((match) => normalizeMatch(match)).filter(Boolean)
-        .map((fixture) => ({ ...fixture, observedAt: new Date(now).toISOString() }))
-      partitions[key] = { updatedAt: new Date(now).toISOString(), fixtures }
+        .map((fixture) => ({ ...fixture, observedAt: checkedAt }))
+      partitions[key] = { updatedAt: checkedAt, fixtures }
+      partitionHealth[key] = { checkedAt, ok: true, updatedAt: checkedAt }
       succeeded += 1
     } catch (error) {
-      failures.push(`${date}：${error.message}`)
+      const reason = `${date}：${error.message}`
+      failures.push(reason)
+      partitionHealth[key] = {
+        checkedAt, ok: false, updatedAt: partitions[key]?.updatedAt ?? null, error: reason,
+      }
     }
     await pause()
   }
   try {
-    const raw = await fetchSofa()
+    const raw = await fetchRemoteWithRetry(() => fetchSofa())
     const fixtures = Object.entries(raw).flatMap(([team, events]) => {
       if (!Array.isArray(events)) throw new Error('SofaScore 赛程响应不是数组')
-      return events.map((event) => ({ ...normalizeSofaEvent(event, team), observedAt: new Date(now).toISOString() }))
+      return events.map((event) => ({ ...normalizeSofaEvent(event, team), observedAt: checkedAt }))
     })
-    partitions.sofascore = { updatedAt: new Date(now).toISOString(), fixtures }
+    partitions.sofascore = { updatedAt: checkedAt, fixtures }
+    partitionHealth.sofascore = { checkedAt, ok: true, updatedAt: checkedAt }
     succeeded += 1
   } catch (error) {
-    failures.push(`SofaScore：${error.message}`)
+    const reason = `SofaScore：${error.message}`
+    failures.push(reason)
+    partitionHealth.sofascore = {
+      checkedAt, ok: false, updatedAt: partitions.sofascore?.updatedAt ?? null, error: reason,
+    }
   }
 
-  // 全部失败不改写快照；成功返回零场不是失败。
+  // 全部失败时不改写赛事数据和顶层更新时间，但仍持久化失败健康状态供查询告警。
   if (succeeded === 0) {
-    console.error('远期请求全部失败，保留原快照')
+    writeJson(file, { ...previous, partitionHealth, failures })
+    console.error('远期请求全部失败，保留原赛程并记录分区失败状态')
     return { ok: false, failures }
   }
   const retainFrom = now - 7 * 86400_000
@@ -63,7 +89,7 @@ export async function collectRemote({
     if (!partition.fixtures.length && key !== 'sofascore' && key.slice(10) < today) delete partitions[key]
   }
   const fixtures = mergeByFingerprint(...Object.values(partitions).map((part) => part.fixtures))
-  writeJson(file, { updatedAt: new Date(now).toISOString(), fixtures, partitions })
+  writeJson(file, { updatedAt: checkedAt, fixtures, partitions, partitionHealth, failures })
   console.log(`远期扫描：成功 ${succeeded} 个分区，失败 ${failures.length} 个分区，保留 ${fixtures.length} 场`)
   return { ok: true, failures }
 }

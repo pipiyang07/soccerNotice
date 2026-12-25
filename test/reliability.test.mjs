@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { mergeByFingerprint, matchFingerprint } from '../src/normalize.mjs'
 import { dueNotifications } from '../src/notify.mjs'
 import { readJson, writeJson, withLock } from '../src/state.mjs'
-import { withSentState, deliverNotification } from '../src/notification-state.mjs'
+import { withSentState, deliverNotification, pruneSentState } from '../src/notification-state.mjs'
 
 const start = '2030-01-01T12:00:00Z'
 const now = Date.parse(start) - 24 * 3600_000
@@ -67,13 +67,32 @@ test('手动与自动共用去重记录，不给同日其他比赛写模糊发�
   assert.equal(dueNotifications({ fixtures: [b], sentKeys: new Set(readJson(file).sentKeys), groupOpenids: ['测试群'], now }).length, 1)
 })
 
+test('发送成功写入时间戳，裁剪只删除有时间且过期的键', async (t) => {
+  const file = setup(t)
+  const item = { fixture: a, type: 'pre', group: '测试群' }
+  await withSentState(file, async (state) => {
+    await deliverNotification(item, state, async () => {})
+    const key = `${a.key}:pre:测试群`
+    assert.ok(Number.isFinite(Date.parse(state.sentAt[key])))
+    state.sentAt['dongqiudi:old:pre:测试群'] = '2029-01-01T00:00:00.000Z'
+    state.sentKeys.add('dongqiudi:old:pre:测试群')
+    state.sentKeys.add('legacy:unknown:pre:测试群')
+    assert.equal(pruneSentState(state, Date.parse('2029-12-01T00:00:00Z')), 2)
+    assert.equal(state.sentKeys.has('dongqiudi:old:pre:测试群'), false)
+    assert.equal(state.sentKeys.has(`${a.key}:pre:测试群`), false)
+    assert.equal(state.sentKeys.has('legacy:unknown:pre:测试群'), true)
+  })
+})
+
 test('第一条成功后第二条失败，第一条记录已保存', async (t) => {
   const file = setup(t)
   await assert.rejects(withSentState(file, async (state) => {
     await deliverNotification({ fixture: a, type: 'pre', group: '甲群' }, state, async () => {})
     await deliverNotification({ fixture: a, type: 'pre', group: '乙群' }, state, async () => { throw new Error('模拟发送失败') })
   }), /模拟发送失败/)
-  assert.deepEqual(readJson(file).sentKeys, [`${a.key}:pre:甲群`])
+  const saved = readJson(file)
+  assert.deepEqual(saved.sentKeys, [`${a.key}:pre:甲群`])
+  assert.ok(Number.isFinite(Date.parse(saved.sentAt[`${a.key}:pre:甲群`])))
 })
 
 test('JSON损坏不能默默重置去重记录，保存失败不能继续发送', async (t) => {

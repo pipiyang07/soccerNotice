@@ -21,12 +21,16 @@ export async function fetchUpcoming() {
     // 本机没有 playwright 自带的 headless shell 时用系统 Chrome
     channel: process.env.PLAYWRIGHT_CHANNEL ?? 'chrome',
   })
-  // evaluate 中的请求也必须有时限；超时关闭浏览器，使调用方能保留旧快照。
-    const deadline = setTimeout(() => {
-      console.error('SofaScore 浏览器超时，强制关闭')
+  // evaluate 中的请求也必须有时限；用 race 保证即使 browser.close() 不唤醒 evaluate，
+  // 调用也能超时拒绝并让 collectRemote 保留旧快照。
+  let deadline
+  const timeout = new Promise((_, reject) => {
+    deadline = setTimeout(() => {
+      const error = new Error('SofaScore 抓取超过 150 秒')
       browser.close().catch(() => {})
-      process.exit(1)
+      reject(error)
     }, 150_000)
+  })
   try {
     const page = await browser.newPage({ locale: 'zh-CN' })
     await page.goto('https://www.sofascore.com/football/team/china/4755', {
@@ -34,7 +38,7 @@ export async function fetchUpcoming() {
       timeout: 60_000,
     })
 
-    return await page.evaluate(async (teams) => {
+    return await Promise.race([page.evaluate(async (teams) => {
       const out = {}
       for (const [team, id] of Object.entries(teams)) {
         const res = await fetch(`/api/v1/team/${id}/events/next/0`, {
@@ -53,9 +57,12 @@ export async function fetchUpcoming() {
         await new Promise((r) => setTimeout(r, 400))
       }
       return out
-    }, TEAMS)
+    }, TEAMS), timeout])
   } finally {
     clearTimeout(deadline)
-    await browser.close()
+    await Promise.race([
+      browser.close().catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 5000)),
+    ])
   }
 }

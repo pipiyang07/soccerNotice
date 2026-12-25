@@ -23,6 +23,24 @@ export function loadSchedule({ directory = 'data', now = Date.now() } = {}) {
       if (snapshot.coverage && Object.values(snapshot.coverage).some((part) => part.failed > 0)) {
         warnings.push(`${label}部分采集失败，结果可能不完整`)
       }
+      if (file === 'remote.json' && snapshot.partitionHealth &&
+          Object.values(snapshot.partitionHealth).some((part) => part.ok === false)) {
+        warnings.push('远期赛程部分来源或日期分区采集失败，缓存可能过期或不完整')
+      }
+      if (file === 'remote.json' && snapshot.partitions) {
+        const failedKeys = new Set(Object.entries(snapshot.partitionHealth ?? {})
+          .filter(([, part]) => part.ok === false).map(([key]) => key))
+        const today = new Date(now).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })
+        const stalePartition = Object.entries(snapshot.partitions).some(([key, part]) => {
+          const dateKey = key.startsWith('dongqiudi:') ? key.slice(10) : null
+          if (dateKey && dateKey < today) return false
+          const time = Date.parse(part.updatedAt)
+          return failedKeys.has(key) || !Number.isFinite(time) || now - time > maxAge || time > now + 60000
+        })
+        if (stalePartition && !warnings.some((warning) => warning.startsWith('远期赛程部分来源'))) {
+          warnings.push('远期赛程存在过期分区，结果可能不完整')
+        }
+      }
     } catch { warnings.push(`${label}读取失败`) }
   }
   return { fixtures: mergeByFingerprint(...lists), warnings: [...new Set(warnings)],
